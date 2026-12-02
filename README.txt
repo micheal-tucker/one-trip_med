@@ -5,7 +5,7 @@ WHAT IT DOES
 OneTrip Med coordinates customer medicine requests with participating pharmacies. A customer submits one request; pharmacy workspaces show it immediately. Staff can record physical stock checks, offer reservations, and verify collection with a one-time demonstration code. If sample pharmacies cannot fulfil a request, Request Relay demonstrates a supplier enquiry and explicit pharmacy confirmation. Demand Radar summarises activity created during the demo.
 
 INTERFACES
-Customer portal — search the small sample catalogue, choose an exact variant, quantity and Freetown locality, then follow pharmacy responses and reservation status.
+Customer portal — search by brand, generic name, strength or dosage form; choose an exact pack variant and locality; and follow a timestamped request-to-collection timeline with each pharmacy response.
 
 Pharmacy workspace — switch between three fictional pharmacy records, review incoming requests, physically verify the exact brand, generic, strength, dosage form and pack, and manage shared stock, reservations, collection codes, an inventory ledger and sample supplier enquiries.
 
@@ -25,7 +25,7 @@ COMPLETE CUSTOMER-TO-PHARMACY DEMONSTRATION
 8. Return to Customer portal to see successful fulfilment.
 
 REQUEST RELAY SUPPLIER PATH
-For a separate request, switch to Wilkinson Road Pharmacy and use “Mark unavailable” if its response is still pending. Once all three pharmacies have reported unavailable, the customer detail shows that no participating pharmacy can fulfil the request. In a pharmacy workspace, use the sample supplier enquiry controls: enter a supplier reference and note, record a sample supplier response, then explicitly confirm supply with a quoted numeric price (for example, “2 units available, SLE 90 each”). Fulfilment is only offered after that pharmacy confirmation. A reservation and collection can then follow the same steps.
+For a separate request, switch to Wilkinson Road Pharmacy and use “Mark unavailable” if its response is still pending. Once all three pharmacies have reported unavailable, the customer detail shows that no participating pharmacy can fulfil the request. In a pharmacy workspace, use the sample supplier enquiry controls: enter a supplier reference and note, record a supplier response, then explicitly confirm a quoted quantity and numeric price (for example, “3 units available, SLE 90 each” for a request of three). The app rejects a quote that does not cover the requested quantity. Fulfilment is only offered after an explicit pharmacy confirmation. A reservation and collection can then follow the same steps.
 
 DEMONSTRATION DATA AND LIMITS
 All pharmacies, inventory responses, prices, supplier references and responses, requests and operational statistics are fictional and simulated. This application does not contact real pharmacies or suppliers and does not provide medicine advice, dosage guidance, diagnosis or substitutions. The catalogue is intentionally small. Data is stored only in this browser; there is no account system, cross-device backend, supplier integration, payment processing or production-grade reservation service. Active reservations expire automatically in the running demo and release their allocated quantity back to available stock. Expiry is also checked when the app opens or an action is processed.
