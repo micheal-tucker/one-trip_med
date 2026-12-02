@@ -2,10 +2,13 @@
   'use strict';
 
   const products = [
-    { name: 'Otrivin', variants: ['Otrivin Adult Nasal Spray 0.1% · 10 ml', 'Otrivin Children Nasal Drops 0.05% · 10 ml'] },
-    { name: 'Paracetamol', variants: ['Paracetamol Tablets · 500 mg · 16 tablets'] },
-    { name: 'ORS', variants: ['Oral Rehydration Salts · Sachets · pack of 10'] },
-    { name: 'Cetirizine', variants: ['Cetirizine Tablets · 10 mg · 10 tablets'] }
+    { id: 'otrivin', name: 'Otrivin', brand: 'Otrivin', generic: 'Xylometazoline hydrochloride', variants: [
+      { label: 'Otrivin Adult Nasal Spray 0.1% · 10 ml', strength: '0.1%', form: 'Nasal spray', pack: '10 ml' },
+      { label: 'Otrivin Children Nasal Drops 0.05% · 10 ml', strength: '0.05%', form: 'Nasal drops', pack: '10 ml' }
+    ] },
+    { id: 'paracetamol', name: 'Paracetamol', brand: 'Paracetamol', generic: 'Paracetamol', variants: [{ label: 'Paracetamol Tablets · 500 mg · 16 tablets', strength: '500 mg', form: 'Tablets', pack: '16 tablets' }] },
+    { id: 'ors', name: 'ORS', brand: 'Oral Rehydration Salts', generic: 'Glucose-electrolyte solution', variants: [{ label: 'Oral Rehydration Salts · Sachets · pack of 10', strength: 'Standard sachet', form: 'Powder for solution', pack: '10 sachets' }] },
+    { id: 'cetirizine', name: 'Cetirizine', brand: 'Cetirizine', generic: 'Cetirizine hydrochloride', variants: [{ label: 'Cetirizine Tablets · 10 mg · 10 tablets', strength: '10 mg', form: 'Tablets', pack: '10 tablets' }] }
   ];
   const pharmacies = [
     { id: 'hill', name: 'Hill Station Pharmacy', locality: 'Hill Station' },
@@ -123,15 +126,23 @@
 
   function renderProducts(filter = '') {
     const results = document.getElementById('productResults');
-    const matching = products.filter(product => product.name.toLowerCase().includes(filter.trim().toLowerCase()));
-    results.innerHTML = matching.map(product => `<button type="button" role="option" aria-selected="${selectedProduct.name === product.name}" class="product-option ${selectedProduct.name === product.name ? 'selected' : ''}" data-product="${escapeHtml(product.name)}">${escapeHtml(product.name)}</button>`).join('') || '<span class="fine-print">No demonstration products match that search.</span>';
+    const term = filter.trim().toLowerCase();
+    const matching = products.filter(product => [product.name, product.brand, product.generic, ...product.variants.map(variant => `${variant.strength} ${variant.form} ${variant.pack}`)].some(value => value.toLowerCase().includes(term)));
+    results.innerHTML = matching.map(product => `<button type="button" role="option" aria-selected="${selectedProduct.id === product.id}" class="product-option ${selectedProduct.id === product.id ? 'selected' : ''}" data-product="${escapeHtml(product.id)}"><strong>${escapeHtml(product.brand)}</strong><small>${escapeHtml(product.generic)}</small></button>`).join('') || '<span class="fine-print">No demonstration products match that search.</span>';
     if (!matching.some(product => product.name === selectedProduct.name) && matching.length) selectedProduct = matching[0];
     const variant = document.getElementById('variant');
-    variant.innerHTML = (selectedProduct?.variants || []).map((item, index) => `<option value="${index}">${escapeHtml(item)}</option>`).join('');
+    variant.innerHTML = (selectedProduct?.variants || []).map((item, index) => `<option value="${index}">${escapeHtml(item.label)}</option>`).join('');
     results.querySelectorAll('[data-product]').forEach(button => button.addEventListener('click', () => {
-      selectedProduct = products.find(product => product.name === button.dataset.product) || products[0];
+      selectedProduct = products.find(product => product.id === button.dataset.product) || products[0];
       renderProducts(document.getElementById('medicineSearch').value);
     }));
+    renderProductIdentity();
+  }
+  function renderProductIdentity() {
+    const variant = selectedProduct?.variants[Number(document.getElementById('variant').value)];
+    const identity = document.getElementById('productIdentity');
+    if (!identity || !variant) return;
+    identity.innerHTML = `<span><small>BRAND</small><b>${escapeHtml(selectedProduct.brand)}</b></span><span><small>GENERIC</small><b>${escapeHtml(selectedProduct.generic)}</b></span><span><small>STRENGTH</small><b>${escapeHtml(variant.strength)}</b></span><span><small>FORM / PACK</small><b>${escapeHtml(variant.form)} · ${escapeHtml(variant.pack)}</b></span>`;
   }
 
   function renderCustomer() {
@@ -389,6 +400,7 @@
     document.getElementById('main').focus({ preventScroll: true });
   }));
   document.getElementById('medicineSearch').addEventListener('input', event => renderProducts(event.target.value));
+  document.getElementById('variant').addEventListener('change', renderProductIdentity);
   document.getElementById('clearSearch').addEventListener('click', () => { document.getElementById('medicineSearch').value = ''; renderProducts(''); document.getElementById('medicineSearch').focus(); });
   document.getElementById('requestForm').addEventListener('submit', event => {
     event.preventDefault();
@@ -396,11 +408,14 @@
     const variantIndex = Number(document.getElementById('variant').value);
     const quantity = Number(document.getElementById('quantity').value);
     const locality = document.getElementById('locality').value;
-    if (!selectedProduct || !selectedProduct.variants[variantIndex]) { message.textContent = 'Select a product from the demonstration catalogue.'; return; }
+    const searchTerm = document.getElementById('medicineSearch').value.trim().toLowerCase();
+    const catalogueMatch = products.some(product => [product.name, product.brand, product.generic, ...product.variants.map(variant => `${variant.label} ${variant.strength} ${variant.form} ${variant.pack}`)].some(value => value.toLowerCase().includes(searchTerm)));
+    if (!selectedProduct || !selectedProduct.variants[variantIndex] || (searchTerm && !catalogueMatch)) { message.textContent = 'Choose an exact product from the demonstration catalogue before submitting.'; return; }
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) { message.textContent = 'Enter a quantity between 1 and 20.'; return; }
     if (!locality) { message.textContent = 'Choose your locality so nearby pharmacies can respond.'; return; }
     const now = Date.now();
-    const request = { id: makeId(), productName: selectedProduct.variants[variantIndex], quantity, locality, createdAt: now, events: [], responses: pharmacies.map((pharmacy, index) => ({ pharmacyId: pharmacy.id, status: index === 0 ? 'pending' : index === 1 ? 'unavailable' : 'reported', receivedAt: now, respondedAt: index === 1 ? now : null, source: 'Request Relay' })) };
+    const exactVariant = selectedProduct.variants[variantIndex];
+    const request = { id: makeId(), productName: exactVariant.label, catalogueId: selectedProduct.id, brand: selectedProduct.brand, genericName: selectedProduct.generic, strength: exactVariant.strength, dosageForm: exactVariant.form, packSize: exactVariant.pack, quantity, locality, createdAt: now, events: [], responses: pharmacies.map((pharmacy, index) => ({ pharmacyId: pharmacy.id, status: index === 0 ? 'pending' : index === 1 ? 'unavailable' : 'reported', receivedAt: now, respondedAt: index === 1 ? now : null, source: 'Request Relay' })) };
     state.requests.unshift(request); selectedRequestId = request.id;
     recordRequestEvent(request, 'submitted', 'Request submitted', `Customer requested ${request.productName}, quantity ${quantity}.`, 'Customer');
     recordRequestEvent(request, 'distributed', 'Pharmacies contacted', 'Request Relay delivered the request to three participating pharmacies.', 'Request Relay');
