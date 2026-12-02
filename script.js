@@ -46,6 +46,13 @@
     state.activity.unshift({ text, time: Date.now() });
     state.activity = state.activity.slice(0, 30);
   }
+  function recordRequestEvent(request, type, title, detail, actor) {
+    const event = { type, title, detail, actor, time: Date.now() };
+    request.events ||= [];
+    request.events.push(event);
+    logActivity(`${actor}: ${title} · ${request.id} · ${detail}`);
+    return event;
+  }
   function getRequest(id) { return state.requests.find(request => request.id === id); }
   function getPharmacy(id) { return pharmacies.find(pharmacy => pharmacy.id === id); }
   function getResponse(request, pharmacyId) { return request.responses.find(response => response.pharmacyId === pharmacyId); }
@@ -133,8 +140,25 @@
       const detailText = response.status === 'verified' || response.status === 'reserved' || response.status === 'collected' ? `${response.quantity} available · SLE ${response.price} each${response.verifiedAt ? ` · verified ${formatTime(response.verifiedAt)}` : ''}` : response.status === 'unavailable' ? 'Could not fulfil this request' : response.status === 'reported' ? 'Inventory reports availability; physical check required' : response.status === 'pending' ? 'Physical stock check required' : response.status === 'sourcing' ? 'Checking with an authorised sample supplier' : 'Request delivered to pharmacy';
       return `<div class="response-line"><div><strong>${escapeHtml(pharmacy.name)}</strong><small>${escapeHtml(detailText)}</small></div>${chip(response.status)}</div>`;
     }).join('');
+    const events = request.events || [];
+    const timeline = [
+      ['submitted', 'Request submitted', `Customer submitted ${request.productName}`, true],
+      ['distributed', 'Pharmacies contacted', `${request.responses.length} participating pharmacies received the request`, true],
+      ['stock-verified', 'Stock verified', 'Pharmacy physically confirmed the exact requested product', Boolean(events.find(event => ['stock-verified', 'supplier-confirmed'].includes(event.type)))],
+      ['reservation', 'Reservation confirmed', 'Pharmacy allocated the requested quantity', Boolean(events.find(event => event.type === 'reservation'))],
+      ['collection', 'Collection', request.collectedAt ? 'Customer collection confirmed' : request.reservedBy ? 'Awaiting customer collection' : 'Available after reservation confirmation', Boolean(events.find(event => event.type === 'collection'))]
+    ];
+    let timelineActive = true;
+    const timelineMarkup = timeline.map(([type, title, fallback, complete]) => {
+      const event = events.find(item => item.type === type) || (type === 'stock-verified' ? events.find(item => item.type === 'supplier-confirmed') : null);
+      const active = timelineActive && !complete;
+      if (!complete) timelineActive = false;
+      const detailText = event?.detail || fallback;
+      const actorText = event ? `${event.actor} · ${formatTime(event.time)}` : complete && type === 'submitted' ? `Customer · ${formatTime(request.createdAt)}` : complete && type === 'distributed' ? `Request Relay · ${formatTime(request.createdAt)}` : active ? 'In progress' : 'Waiting';
+      return `<li class="timeline-item ${complete ? 'complete' : active ? 'current' : ''}"><span class="timeline-marker">${complete ? '✓' : ''}</span><div><strong>${title}</strong><p>${escapeHtml(detailText)}</p><small>${escapeHtml(actorText)}</small></div></li>`;
+    }).join('');
     detail.innerHTML = `<div class="detail-top"><div><span class="eyebrow">REQUEST DETAILS</span><h2>${escapeHtml(request.productName)}</h2><span class="reference">${escapeHtml(request.id)} · Submitted ${formatTime(request.createdAt)}</span></div>${chip(current)}</div>
-      <div class="journey" aria-label="Request progress"><span class="journey-step done"><b>1</b>Sent</span><i class="journey-line"></i><span class="journey-step ${['verified','reserved','collected'].includes(current) ? 'done' : ''}"><b>2</b>Verified</span><i class="journey-line"></i><span class="journey-step ${['reserved','collected'].includes(current) ? 'done' : ''}"><b>3</b>Reserved</span><i class="journey-line"></i><span class="journey-step ${current === 'collected' ? 'done' : ''}"><b>4</b>Collected</span></div>
+      <section class="timeline-section" aria-label="Request tracking timeline"><h3>Request timeline</h3><ol class="request-timeline">${timelineMarkup}</ol></section>
       <div class="detail-columns"><div><div class="detail-facts"><div class="fact"><span>PRODUCT</span><strong>${escapeHtml(request.productName)}</strong></div><div class="fact"><span>QUANTITY</span><strong>${escapeHtml(request.quantity)}</strong></div><div class="fact"><span>LOCALITY</span><strong>${escapeHtml(request.locality)}</strong></div><div class="fact"><span>RESPONSES</span><strong>${request.responses.length} pharmacies</strong></div></div>${fulfillment}</div><div><span class="eyebrow">PHARMACY RESPONSES</span><div class="response-stack" style="margin-top:8px">${responseLines}</div></div></div>`;
   }
 
@@ -193,13 +217,14 @@
       if (product !== request.productName) { showToast('Product must match the exact requested variant.'); return; }
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99 || !Number.isFinite(price) || price <= 0) { showToast('Enter a valid stock quantity and price.'); return; }
       response.status = 'verified'; response.quantity = quantity; response.price = price; response.verifiedAt = Date.now();
-      logActivity(`${pharmacy.name} physically verified ${request.productName} for ${request.id}.`);
+      response.respondedAt ||= response.verifiedAt;
+      recordRequestEvent(request, 'stock-verified', 'Stock physically verified', `${pharmacy.name} verified ${quantity} unit(s) at SLE ${price} each.`, pharmacy.name);
       selectedRequestId = id; saveState(); renderAll(); showToast('Stock physically verified. The customer can now reserve.'); return;
     }
     if (action === 'unavailable') {
       askConfirm('Mark this medicine unavailable?', 'Confirm that your pharmacy cannot fulfil this request. The customer will see the updated response.', () => {
         response.status = 'unavailable'; response.respondedAt = Date.now();
-        logActivity(`${pharmacy.name} reported no stock for ${request.id}.`);
+        recordRequestEvent(request, 'unavailable', 'Availability response received', `${pharmacy.name} could not fulfil the request.`, pharmacy.name);
         saveState(); renderAll(); showToast('Unavailable response sent to the customer.');
       }, 'Mark unavailable'); return;
     }
@@ -213,7 +238,8 @@
       request.reservation = { expiresAt: expiry, createdAt: Date.now() };
       request.collectionCode = `OT${String(Math.floor(100000 + (Number(id.slice(-4)) * 7919) % 900000)).padStart(6, '0')}`;
       response.status = 'reserved'; response.reservedQuantity = Number(request.quantity);
-      logActivity(`${pharmacy.name} reserved ${request.productName} for ${request.id}.`);
+      request.reservationCreatedAt = request.reservation.createdAt;
+      recordRequestEvent(request, 'reservation', 'Reservation confirmed', `${pharmacy.name} allocated ${response.reservedQuantity} unit(s).`, pharmacy.name);
       saveState(); renderAll(); showToast(`Reservation accepted · code ${request.collectionCode}`); return;
     }
     if (action === 'collect') {
@@ -222,14 +248,14 @@
       if (code !== request.collectionCode) { showToast('Collection code does not match. Check the customer code.'); return; }
       askConfirm('Mark medicine as collected?', 'Confirm that the customer presented the correct collection code and collected the reserved medicine.', () => {
         request.collectedAt = Date.now(); response.status = 'collected';
-        logActivity(`${request.id} was collected at ${pharmacy.name}.`);
+        recordRequestEvent(request, 'collection', 'Medicine collected', `${pharmacy.name} verified the collection code.`, pharmacy.name);
         saveState(); renderAll(); showToast('Collection confirmed. Request fulfilled.');
       }, 'Mark collected'); return;
     }
     if (action === 'release') {
       askConfirm('Release this reservation?', 'This reservation has expired. Releasing it returns the verified offer to the customer.', () => {
         request.reservedBy = null; request.reservation = null; request.collectionCode = null; response.status = 'verified'; response.reservedQuantity = null;
-        logActivity(`${pharmacy.name} released expired reservation ${request.id}.`);
+        recordRequestEvent(request, 'reservation-expired', 'Reservation expired and released', `${pharmacy.name} returned the reserved quantity to available stock.`, pharmacy.name);
         saveState(); renderAll(); showToast('Expired reservation released.');
       }, 'Release reservation'); return;
     }
@@ -239,14 +265,14 @@
       if (!supplier || !note) { showToast('Enter a supplier reference and enquiry note.'); return; }
       request.sourcingStatus = 'sent'; request.supplier = supplier; request.supplierMessage = `Enquiry sent to ${supplier}: ${note}`;
       response.status = 'sourcing';
-      logActivity(`${pharmacy.name} sent a sample supplier enquiry for ${request.id}.`);
+      recordRequestEvent(request, 'supplier-enquiry', 'Supplier enquiry sent', `${pharmacy.name} contacted ${supplier} with a sample enquiry.`, pharmacy.name);
       saveState(); renderAll(); showToast('Sample supplier enquiry sent.'); return;
     }
     if (action === 'supplier-reply') {
       const reply = document.getElementById(`supplier-reply-${id}`).value.trim();
       if (!reply) { showToast('Enter the supplier’s sample response.'); return; }
       request.sourcingStatus = 'quoted'; request.supplierMessage = reply;
-      logActivity(`A sample supplier response was recorded for ${request.id}.`);
+      recordRequestEvent(request, 'supplier-response', 'Supplier response recorded', reply, pharmacy.name);
       saveState(); renderAll(); showToast('Supplier response recorded. Pharmacy confirmation is still required.'); return;
     }
     if (action === 'supplier-confirm') {
@@ -258,7 +284,7 @@
       request.sourcingStatus = 'confirmed'; request.supplierMessage = confirmation;
       response.status = 'verified'; response.quantity = Number(request.quantity); response.price = price;
       response.verifiedAt = Date.now(); response.supplierConfirmed = true;
-      logActivity(`${pharmacy.name} explicitly confirmed supplier fulfilment for ${request.id}.`);
+      recordRequestEvent(request, 'supplier-confirmed', 'Pharmacy confirmed supplier fulfilment', `${pharmacy.name} confirmed ${confirmation}.`, pharmacy.name);
       saveState(); renderAll(); showToast('Pharmacy confirmed it can supply this medicine.');
     }
   }
@@ -319,9 +345,11 @@
     if (!selectedProduct || !selectedProduct.variants[variantIndex]) { message.textContent = 'Select a product from the demonstration catalogue.'; return; }
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) { message.textContent = 'Enter a quantity between 1 and 20.'; return; }
     if (!locality) { message.textContent = 'Choose your locality so nearby pharmacies can respond.'; return; }
-    const request = { id: makeId(), productName: selectedProduct.variants[variantIndex], quantity, locality, createdAt: Date.now(), responses: pharmacies.map((pharmacy, index) => ({ pharmacyId: pharmacy.id, status: index === 0 ? 'pending' : index === 1 ? 'unavailable' : 'reported', receivedAt: Date.now(), source: 'Request Relay' })) };
+    const now = Date.now();
+    const request = { id: makeId(), productName: selectedProduct.variants[variantIndex], quantity, locality, createdAt: now, events: [], responses: pharmacies.map((pharmacy, index) => ({ pharmacyId: pharmacy.id, status: index === 0 ? 'pending' : index === 1 ? 'unavailable' : 'reported', receivedAt: now, respondedAt: index === 1 ? now : null, source: 'Request Relay' })) };
     state.requests.unshift(request); selectedRequestId = request.id;
-    logActivity(`Request ${request.id} for ${request.productName} was sent to three sample pharmacies.`);
+    recordRequestEvent(request, 'submitted', 'Request submitted', `Customer requested ${request.productName}, quantity ${quantity}.`, 'Customer');
+    recordRequestEvent(request, 'distributed', 'Pharmacies contacted', 'Request Relay delivered the request to three participating pharmacies.', 'Request Relay');
     saveState(); renderAll(); showToast(`Request ${request.id} sent to three pharmacies.`);
     document.getElementById('requestDetail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
