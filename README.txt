@@ -17,7 +17,7 @@ Open index.html directly in a modern browser. No server, install step, backend o
 COMPLETE CUSTOMER-TO-PHARMACY DEMONSTRATION
 1. On the Customer portal, search for Otrivin and select a product variant (the adult nasal spray is selected initially).
 2. Choose a quantity and a locality, then select “Send request to pharmacies”.
-3. Open Pharmacy workspace. Hill Station Pharmacy is selected initially and displays the new request as pending verification. Central Pharmacy starts as unavailable; Wilkinson Road Pharmacy also receives the request.
+3. Open Pharmacy workspace. Hill Station Pharmacy is selected initially and displays the new request as pending verification. Central Pharmacy starts as unavailable; Wilkinson Road Pharmacy reports inventory availability but still requires a physical check.
 4. In Hill Station Pharmacy, check the exact product field, enter available quantity and a sample SLE price, and select “Confirm stock”. This action records physical verification.
 5. Select “Accept reservation” and confirm. The app allocates the requested quantity, creates a unique collection code and sets a 30-minute reservation expiry.
 6. Return to Customer portal and select the request. The verified pharmacy, sample price, reservation status, code and expiry are displayed.
