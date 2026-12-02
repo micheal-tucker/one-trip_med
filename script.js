@@ -278,7 +278,7 @@
     }
     if (action === 'unavailable') {
       askConfirm('Mark this medicine unavailable?', 'Confirm that your pharmacy cannot fulfil this request. The customer will see the updated response.', () => {
-        response.status = 'unavailable'; response.respondedAt = Date.now();
+        response.status = 'unavailable'; response.respondedAt = Date.now(); response.unavailableAt = response.respondedAt;
         recordRequestEvent(request, 'unavailable', 'Availability response received', `${pharmacy.name} could not fulfil the request.`, pharmacy.name);
         saveState(); renderAll(); showToast('Unavailable response sent to the customer.');
       }, 'Mark unavailable'); return;
@@ -382,7 +382,7 @@
     ].map(([label, value, foot, glyph]) => `<article class="metric-card"><div class="metric-label">${label}<span class="metric-glyph">${glyph}</span></div><div class="metric-value">${value}</div><div class="metric-foot">${foot}</div></article>`).join('');
     const demand = products.map(product => {
       const matching = requests.filter(request => request.productName.startsWith(product.name));
-      const unavailable = matching.reduce((count, request) => count + request.responses.filter(response => ['unavailable', 'rejected'].includes(response.status)).length, 0);
+      const unavailable = matching.reduce((count, request) => count + request.responses.filter(response => response.unavailableAt || ['unavailable', 'rejected'].includes(response.status)).length, 0);
       return { name: product.name, count: matching.length, unavailable };
     });
     document.getElementById('demandRadar').innerHTML = demand.map(item => `<tr><td>${escapeHtml(item.name)}</td><td>${item.count}</td><td>${item.unavailable}</td><td>${item.unavailable ? '<span class="table-signal signal-watch">Repeated unavailable</span>' : '<span class="table-signal">No repeated issue</span>'}</td></tr>`).join('');
@@ -391,7 +391,7 @@
       const answered = responses.filter(response => !['pending', 'reported'].includes(response.status)).length;
       const timed = responses.filter(response => response.respondedAt || response.verifiedAt).map(response => Math.max(0, (Number(response.respondedAt || response.verifiedAt) - Number(response.receivedAt)) / 60000));
       const average = timed.length ? `${(timed.reduce((total, value) => total + value, 0) / timed.length).toFixed(1)} min` : '—';
-      const unavailable = responses.filter(response => ['unavailable', 'rejected'].includes(response.status)).length;
+      const unavailable = responses.filter(response => response.unavailableAt || ['unavailable', 'rejected'].includes(response.status)).length;
       const fulfilled = requests.filter(request => request.reservedBy === pharmacy.id && request.collectedAt).length;
       return `<tr><td>${escapeHtml(pharmacy.name)}</td><td>${escapeHtml(pharmacy.locality)}</td><td>${responses.length}</td><td>${answered}</td><td>${average}</td><td>${unavailable}</td><td>${fulfilled}</td></tr>`;
     }).join('');
@@ -436,7 +436,7 @@
     if (!locality) { message.textContent = 'Choose your locality so nearby pharmacies can respond.'; return; }
     const now = Date.now();
     const exactVariant = selectedProduct.variants[variantIndex];
-    const request = { id: makeId(), productName: exactVariant.label, catalogueId: selectedProduct.id, brand: selectedProduct.brand, genericName: selectedProduct.generic, strength: exactVariant.strength, dosageForm: exactVariant.form, packSize: exactVariant.pack, quantity, locality, createdAt: now, events: [], responses: pharmacies.map((pharmacy, index) => ({ pharmacyId: pharmacy.id, status: index === 0 ? 'pending' : index === 1 ? 'unavailable' : 'reported', receivedAt: now, respondedAt: index === 1 ? now : null, source: 'Request Relay' })) };
+    const request = { id: makeId(), productName: exactVariant.label, catalogueId: selectedProduct.id, brand: selectedProduct.brand, genericName: selectedProduct.generic, strength: exactVariant.strength, dosageForm: exactVariant.form, packSize: exactVariant.pack, quantity, locality, createdAt: now, events: [], responses: pharmacies.map((pharmacy, index) => ({ pharmacyId: pharmacy.id, status: index === 0 ? 'pending' : index === 1 ? 'unavailable' : 'reported', receivedAt: now, respondedAt: index === 1 ? now : null, unavailableAt: index === 1 ? now : null, source: 'Request Relay' })) };
     state.requests.unshift(request); selectedRequestId = request.id;
     recordRequestEvent(request, 'submitted', 'Request submitted', `Customer requested ${request.productName}, quantity ${quantity}.`, 'Customer');
     recordRequestEvent(request, 'distributed', 'Pharmacies contacted', 'Request Relay delivered the request to three participating pharmacies.', 'Request Relay');
