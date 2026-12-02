@@ -187,16 +187,19 @@
       return `<div class="response-line"><div><strong>${escapeHtml(pharmacy.name)}</strong><small>${escapeHtml(detailText)}</small></div>${chip(response.status)}</div>`;
     }).join('');
     const events = request.events || [];
+    const latestEvent = types => [...events].reverse().find(event => types.includes(event.type));
+    const verifiedEvent = latestEvent(['stock-verified', 'supplier-confirmed']);
+    const reservationEvent = latestEvent(['reservation', 'reservation-expired']);
+    const collectionEvent = latestEvent(['collection']);
     const timeline = [
-      ['submitted', 'Request submitted', `Customer submitted ${request.productName}`, true],
-      ['distributed', 'Pharmacies contacted', `${request.responses.length} participating pharmacies received the request`, true],
-      ['stock-verified', 'Stock verified', 'Pharmacy physically confirmed the exact requested product', Boolean(events.find(event => ['stock-verified', 'supplier-confirmed'].includes(event.type)))],
-      ['reservation', 'Reservation confirmed', 'Pharmacy allocated the requested quantity', Boolean(events.find(event => event.type === 'reservation'))],
-      ['collection', 'Collection', request.collectedAt ? 'Customer collection confirmed' : request.reservedBy ? 'Awaiting customer collection' : 'Available after reservation confirmation', Boolean(events.find(event => event.type === 'collection'))]
+      ['submitted', 'Request submitted', `Customer submitted ${request.productName}`, true, events.find(event => event.type === 'submitted')],
+      ['distributed', 'Pharmacies contacted', `${request.responses.length} participating pharmacies received the request`, true, events.find(event => event.type === 'distributed')],
+      ['stock-verified', 'Stock verified', 'Pharmacy physically confirmed the exact requested product', Boolean(verifiedEvent), verifiedEvent],
+      ['reservation', reservationEvent?.type === 'reservation-expired' ? 'Reservation expired' : 'Reservation confirmed', reservationEvent?.detail || 'Pharmacy allocated the requested quantity', Boolean(reservationEvent), reservationEvent],
+      ['collection', 'Collection', request.collectedAt ? 'Customer collection confirmed' : request.reservedBy ? 'Awaiting customer collection' : reservationEvent?.type === 'reservation-expired' ? 'Previous reservation expired; stock is available for another reservation' : 'Available after reservation confirmation', Boolean(collectionEvent), collectionEvent]
     ];
     let timelineActive = true;
-    const timelineMarkup = timeline.map(([type, title, fallback, complete]) => {
-      const event = events.find(item => item.type === type) || (type === 'stock-verified' ? events.find(item => item.type === 'supplier-confirmed') : null);
+    const timelineMarkup = timeline.map(([type, title, fallback, complete, event]) => {
       const active = timelineActive && !complete;
       if (!complete) timelineActive = false;
       const detailText = event?.detail || fallback;
