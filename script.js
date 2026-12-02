@@ -130,7 +130,7 @@
   function renderProducts(filter = '') {
     const results = document.getElementById('productResults');
     const term = filter.trim().toLowerCase();
-    const matching = products.filter(product => [product.name, product.brand, product.generic, ...product.variants.map(variant => `${variant.strength} ${variant.form} ${variant.pack}`)].some(value => value.toLowerCase().includes(term)));
+    const matching = products.filter(product => [product.name, product.brand, product.generic, ...product.variants.map(variant => `${variant.label} ${variant.strength} ${variant.form} ${variant.pack}`)].some(value => value.toLowerCase().includes(term)));
     results.innerHTML = matching.map(product => `<button type="button" role="option" aria-selected="${selectedProduct.id === product.id}" class="product-option ${selectedProduct.id === product.id ? 'selected' : ''}" data-product="${escapeHtml(product.id)}"><strong>${escapeHtml(product.brand)}</strong><small>${escapeHtml(product.generic)}</small></button>`).join('') || '<span class="fine-print">No demonstration products match that search.</span>';
     if (!matching.some(product => product.name === selectedProduct.name) && matching.length) selectedProduct = matching[0];
     const variant = document.getElementById('variant');
