@@ -58,15 +58,15 @@
     while (state.requests.some(request => request.id !== requestId && request.collectionCode === code));
     return code;
   }
-  function logActivity(text) {
-    state.activity.unshift({ text, time: Date.now() });
+  function logActivity(text, actor = 'System', requestId = '') {
+    state.activity.unshift({ text, actor, requestId, time: Date.now() });
     state.activity = state.activity.slice(0, 30);
   }
   function recordRequestEvent(request, type, title, detail, actor) {
     const event = { type, title, detail, actor, time: Date.now() };
     request.events ||= [];
     request.events.push(event);
-    logActivity(`${actor}: ${title} · ${request.id} · ${detail}`);
+    logActivity(`${title} · ${detail}`, actor, request.id);
     return event;
   }
   function getRequest(id) { return state.requests.find(request => request.id === id); }
@@ -327,7 +327,7 @@
       const note = document.getElementById(`supplier-note-${id}`).value.trim();
       if (!supplier || !note) { showToast('Enter a supplier reference and enquiry note.'); return; }
       request.sourcingStatus = 'sent'; request.supplier = supplier; request.supplierMessage = `Enquiry sent to ${supplier}: ${note}`;
-      response.status = 'sourcing';
+      response.status = 'sourcing'; response.respondedAt ||= Date.now();
       recordRequestEvent(request, 'supplier-enquiry', 'Supplier enquiry sent', `${pharmacy.name} contacted ${supplier} with a sample enquiry.`, pharmacy.name);
       saveState(); renderAll(); showToast('Sample supplier enquiry sent.'); return;
     }
@@ -379,15 +379,26 @@
     document.getElementById('responsePerformance').innerHTML = pharmacies.map(pharmacy => {
       const responses = requests.map(request => getResponse(request, pharmacy.id)).filter(Boolean);
       const answered = responses.filter(response => !['pending', 'reported'].includes(response.status)).length;
-      const verified = responses.filter(response => ['verified', 'reserved', 'collected'].includes(response.status)).length;
-      return `<tr><td>${escapeHtml(pharmacy.name)}</td><td>${responses.length}</td><td>${answered}</td><td>${verified}</td></tr>`;
+      const timed = responses.filter(response => response.respondedAt || response.verifiedAt).map(response => Math.max(0, (Number(response.respondedAt || response.verifiedAt) - Number(response.receivedAt)) / 60000));
+      const average = timed.length ? `${(timed.reduce((total, value) => total + value, 0) / timed.length).toFixed(1)} min` : '—';
+      const unavailable = responses.filter(response => ['unavailable', 'rejected'].includes(response.status)).length;
+      const fulfilled = requests.filter(request => request.reservedBy === pharmacy.id && request.collectedAt).length;
+      return `<tr><td>${escapeHtml(pharmacy.name)}</td><td>${escapeHtml(pharmacy.locality)}</td><td>${responses.length}</td><td>${answered}</td><td>${average}</td><td>${unavailable}</td><td>${fulfilled}</td></tr>`;
     }).join('');
+    const inventory = Object.entries(state.inventory).map(([key, stock]) => {
+      const separator = key.indexOf('::');
+      const pharmacy = getPharmacy(key.slice(0, separator));
+      const productName = key.slice(separator + 2);
+      const reserved = activeReservedQuantity(pharmacy?.id, productName);
+      return `<tr><td>${escapeHtml(pharmacy?.name || 'Unknown pharmacy')}</td><td>${escapeHtml(productName)}</td><td>${Number(stock.onHand)}</td><td>${reserved}</td><td>${Math.max(0, Number(stock.onHand) - reserved)}</td><td>SLE ${escapeHtml(stock.price)}</td><td>${formatTime(stock.lastVerifiedAt)}</td></tr>`;
+    }).join('');
+    document.getElementById('adminInventoryRows').innerHTML = inventory || '<tr><td class="table-empty" colspan="7">No physical inventory checks have been recorded.</td></tr>';
     document.getElementById('adminRequestRows').innerHTML = requests.map(request => {
       const reservation = request.reservedBy ? `${getPharmacy(request.reservedBy).name}${request.collectedAt ? ' · collected' : isExpired(request.reservation) ? ' · expired' : ` · until ${formatTime(request.reservation.expiresAt)}`}` : '—';
       return `<tr><td class="mono-cell">${escapeHtml(request.id)}</td><td>${escapeHtml(request.productName)}</td><td>${escapeHtml(request.quantity)}</td><td>${escapeHtml(request.locality)}</td><td>${chip(activeStatus(request))}</td><td>${escapeHtml(reservation)}</td></tr>`;
     }).join('') || '<tr><td class="table-empty" colspan="6">No requests have been submitted in this demonstration.</td></tr>';
     const activity = state.activity || initialActivity;
-    document.getElementById('activityFeed').innerHTML = activity.slice(0, 8).map(item => `<div class="activity-row"><span class="activity-bullet"></span><p>${escapeHtml(item.text)}</p><time>${formatTime(item.time)}</time></div>`).join('') || '<div class="request-empty">Activity will appear here as the demonstration progresses.</div>';
+    document.getElementById('activityFeed').innerHTML = activity.slice(0, 12).map(item => `<tr><td>${formatTime(item.time)}</td><td>${escapeHtml(item.actor || 'System')}</td><td>${escapeHtml(item.text)}</td><td class="mono-cell">${escapeHtml(item.requestId || '—')}</td></tr>`).join('') || '<tr><td class="table-empty" colspan="4">Activity will appear here as the demonstration progresses.</td></tr>';
   }
 
   function renderAll() {
