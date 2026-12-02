@@ -130,7 +130,7 @@
     }
     const responseLines = request.responses.map(response => {
       const pharmacy = getPharmacy(response.pharmacyId);
-      const detailText = response.status === 'verified' || response.status === 'reserved' || response.status === 'collected' ? `${response.quantity} available · SLE ${response.price} each${response.verifiedAt ? ` · verified ${formatTime(response.verifiedAt)}` : ''}` : response.status === 'unavailable' ? 'Could not fulfil this request' : response.status === 'pending' ? 'Physical stock check required' : response.status === 'sourcing' ? 'Checking with an authorised sample supplier' : 'Request delivered to pharmacy';
+      const detailText = response.status === 'verified' || response.status === 'reserved' || response.status === 'collected' ? `${response.quantity} available · SLE ${response.price} each${response.verifiedAt ? ` · verified ${formatTime(response.verifiedAt)}` : ''}` : response.status === 'unavailable' ? 'Could not fulfil this request' : response.status === 'reported' ? 'Inventory reports availability; physical check required' : response.status === 'pending' ? 'Physical stock check required' : response.status === 'sourcing' ? 'Checking with an authorised sample supplier' : 'Request delivered to pharmacy';
       return `<div class="response-line"><div><strong>${escapeHtml(pharmacy.name)}</strong><small>${escapeHtml(detailText)}</small></div>${chip(response.status)}</div>`;
     }).join('');
     detail.innerHTML = `<div class="detail-top"><div><span class="eyebrow">REQUEST DETAILS</span><h2>${escapeHtml(request.productName)}</h2><span class="reference">${escapeHtml(request.id)} · Submitted ${formatTime(request.createdAt)}</span></div>${chip(current)}</div>
@@ -145,7 +145,7 @@
     const relevant = state.requests.map(request => ({ request, response: getResponse(request, chosen.id) })).filter(item => item.response);
     document.getElementById('pharmacyOpenCount').textContent = `${relevant.filter(item => !['collected', 'unavailable'].includes(item.response.status)).length} open requests`;
     const collected = relevant.filter(item => item.response.status === 'collected').length;
-    const pending = relevant.filter(item => item.response.status === 'pending').length;
+    const pending = relevant.filter(item => ['pending', 'reported'].includes(item.response.status)).length;
     const reserved = relevant.filter(item => item.response.status === 'reserved').length;
     const content = document.getElementById('pharmacyContent');
     content.innerHTML = `<div class="pharmacy-summary"><div class="summary-tile"><span>Incoming requests</span><strong>${relevant.length}</strong></div><div class="summary-tile"><span>Awaiting stock check</span><strong>${pending}</strong></div><div class="summary-tile"><span>Reserved / collected</span><strong>${reserved + collected}</strong></div></div>
@@ -202,11 +202,12 @@
       if (request.reservedBy) { showToast('This request already has an active reservation.'); return; }
       if (response.status !== 'verified') { showToast('Physically verify stock before accepting a reservation.'); return; }
       const available = Number(response.quantity);
+      if (available < Number(request.quantity)) { showToast(`Only ${available} available; ${request.quantity} requested. Update stock or ask the customer to submit a new quantity.`); return; }
       const expiry = Date.now() + 30 * 60 * 1000;
       request.reservedBy = pharmacy.id;
       request.reservation = { expiresAt: expiry, createdAt: Date.now() };
       request.collectionCode = `OT${String(Math.floor(100000 + (Number(id.slice(-4)) * 7919) % 900000)).padStart(6, '0')}`;
-      response.status = 'reserved'; response.reservedQuantity = Math.min(available, Number(request.quantity));
+      response.status = 'reserved'; response.reservedQuantity = Number(request.quantity);
       logActivity(`${pharmacy.name} reserved ${request.productName} for ${request.id}.`);
       saveState(); renderAll(); showToast(`Reservation accepted · code ${request.collectionCode}`); return;
     }
@@ -258,8 +259,9 @@
   }
 
   function parsePrice(value) {
-    const match = value.match(/(?:sle|le|s\/|\$)?\s*(\d+(?:\.\d{1,2})?)/i);
-    return match ? Number(match[1]) : 0;
+    const currencyMatch = value.match(/(?:sle|le|s\/|\$)\s*(\d+(?:\.\d{1,2})?)/i);
+    const numericMatches = [...value.matchAll(/\b(\d+(?:\.\d{1,2})?)\b/g)];
+    return Number(currencyMatch?.[1] || numericMatches.at(-1)?.[1] || 0);
   }
 
   function renderAdmin() {
@@ -305,7 +307,7 @@
     if (!selectedProduct || !selectedProduct.variants[variantIndex]) { message.textContent = 'Select a product from the demonstration catalogue.'; return; }
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) { message.textContent = 'Enter a quantity between 1 and 20.'; return; }
     if (!locality) { message.textContent = 'Choose your locality so nearby pharmacies can respond.'; return; }
-    const request = { id: makeId(), productName: selectedProduct.variants[variantIndex], quantity, locality, createdAt: Date.now(), responses: pharmacies.map((pharmacy, index) => ({ pharmacyId: pharmacy.id, status: index === 0 ? 'pending' : index === 1 ? 'unavailable' : 'pending', receivedAt: Date.now(), source: 'Request Relay' })) };
+    const request = { id: makeId(), productName: selectedProduct.variants[variantIndex], quantity, locality, createdAt: Date.now(), responses: pharmacies.map((pharmacy, index) => ({ pharmacyId: pharmacy.id, status: index === 0 ? 'pending' : index === 1 ? 'unavailable' : 'reported', receivedAt: Date.now(), source: 'Request Relay' })) };
     state.requests.unshift(request); selectedRequestId = request.id;
     logActivity(`Request ${request.id} for ${request.productName} was sent to three sample pharmacies.`);
     saveState(); renderAll(); showToast(`Request ${request.id} sent to three pharmacies.`);
