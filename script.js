@@ -63,7 +63,6 @@
   }
   function logActivity(text, actor = 'System', requestId = '') {
     state.activity.unshift({ text, actor, requestId, time: Date.now() });
-    state.activity = state.activity.slice(0, 30);
   }
   function recordRequestEvent(request, type, title, detail, actor) {
     const event = { type, title, detail, actor, time: Date.now() };
@@ -411,7 +410,7 @@
       return `<tr><td class="mono-cell">${escapeHtml(request.id)}</td><td>${escapeHtml(request.productName)}</td><td>${escapeHtml(request.quantity)}</td><td>${escapeHtml(request.locality)}</td><td>${chip(activeStatus(request))}</td><td>${escapeHtml(reservation)}</td></tr>`;
     }).join('') || '<tr><td class="table-empty" colspan="6">No requests have been submitted in this demonstration.</td></tr>';
     const activity = state.activity || initialActivity;
-    document.getElementById('activityFeed').innerHTML = activity.slice(0, 12).map(item => `<tr><td>${formatTime(item.time)}</td><td>${escapeHtml(item.actor || 'System')}</td><td>${escapeHtml(item.text)}</td><td class="mono-cell">${escapeHtml(item.requestId || '—')}</td></tr>`).join('') || '<tr><td class="table-empty" colspan="4">Activity will appear here as the demonstration progresses.</td></tr>';
+    document.getElementById('activityFeed').innerHTML = activity.map(item => `<tr><td>${formatTime(item.time)}</td><td>${escapeHtml(item.actor || 'System')}</td><td>${escapeHtml(item.text)}</td><td class="mono-cell">${escapeHtml(item.requestId || '—')}</td></tr>`).join('') || '<tr><td class="table-empty" colspan="4">Activity will appear here as the demonstration progresses.</td></tr>';
   }
 
   function renderAll() {
