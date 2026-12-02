@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102b3f">
+  <title>OneTrip Med — Pharmacy coordination</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#customer" aria-label="OneTrip Med home"><span class="brand-mark">O</span><span>OneTrip <b>Med</b><small>PHARMACY COORDINATION</small></span></a>
+    <div class="demo-label"><span class="dot"></span> Demonstration environment <button id="resetDemo" class="text-button">Reset demo</button></div>
+  </header>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="workspace-caption">WORKSPACES</div>
+      <nav aria-label="Workspaces" class="workspace-nav">
+        <button class="nav-item active" data-view="customer"><span class="nav-icon">⌕</span> Customer portal</button>
+        <button class="nav-item" data-view="pharmacy"><span class="nav-icon">▤</span> Pharmacy workspace</button>
+        <button class="nav-item" data-view="admin"><span class="nav-icon">▦</span> Administration</button>
+      </nav>
+      <section class="sidebar-note"><div class="note-icon">i</div><div><strong>Fictional demo data</strong><p>Sample pharmacies and activity are simulated for this demonstration.</p></div></section>
+      <div class="sidebar-foot"><span class="status-dot"></span> Local prototype <span class="version">v1.0</span></div>
+    </aside>
+    <main id="main" class="main-content" tabindex="-1">
+      <section class="view active" id="customerView" aria-labelledby="customerTitle">
+        <div class="page-heading"><div><div class="eyebrow">CUSTOMER PORTAL</div><h1 id="customerTitle">Find your medicine</h1><p class="muted">One request reaches participating pharmacies across Freetown.</p></div><span class="sample-pill">Sample environment</span></div>
+        <div class="welcome-banner"><div><span class="banner-kicker">PHARMACY COORDINATION, MADE SIMPLE</span><h2>One request. Clear answers.</h2><p>Tell us what you need. Pharmacies check their shelves and report back.</p></div><div class="banner-steps"><span><b>01</b> Request</span><i></i><span><b>02</b> Verify</span><i></i><span><b>03</b> Collect</span></div></div>
+        <div class="customer-grid">
+          <section class="panel search-panel"><div class="panel-heading"><div><span class="eyebrow">NEW REQUEST</span><h2>What medicine do you need?</h2></div><span class="step-count">STEP 1 OF 3</span></div>
+            <form id="requestForm" novalidate>
+              <label for="medicineSearch">Medicine name</label><div class="search-field"><span aria-hidden="true">⌕</span><input id="medicineSearch" name="search" type="search" placeholder="Search medicines…" autocomplete="off" value="Otrivin"><button type="button" id="clearSearch" class="clear-button" aria-label="Clear search">×</button></div>
+              <div id="productResults" class="product-results" role="listbox" aria-label="Medicine catalogue"></div>
+              <div class="form-row"><div><label for="variant">Product variant</label><select id="variant" required></select></div><div><label for="quantity">Quantity</label><input id="quantity" type="number" min="1" max="20" value="1" required></div></div>
+              <label for="locality">Your locality</label><select id="locality" required><option value="">Choose an area</option><option>Hill Station</option><option>Central Freetown</option><option>Wilkinson Road</option><option>Aberdeen</option><option>Freetown (other)</option></select>
+              <div id="formMessage" class="form-message" role="alert"></div>
+              <button class="button button-primary full-button" type="submit">Send request to pharmacies <span aria-hidden="true">→</span></button>
+              <p class="fine-print">Availability is confirmed by pharmacy staff. No medicine substitutions are made.</p>
+            </form>
+          </section>
+          <section class="panel recent-panel"><div class="panel-heading"><div><span class="eyebrow">YOUR ACTIVITY</span><h2>Recent requests</h2></div><span id="requestCount" class="count-badge">0</span></div><div id="customerRequests" class="request-list"></div></section>
+        </div>
+        <section id="requestDetail" class="panel detail-panel hidden"></section>
+        <div class="info-strip"><span class="info-mark">i</span><span><strong>How OneTrip Med works</strong> We send your request to participating pharmacies. Pharmacy staff physically verify exact products before making a reservation offer.</span></div>
+      </section>
+      <section class="view" id="pharmacyView" aria-labelledby="pharmacyTitle">
+        <div class="page-heading"><div><div class="eyebrow">PARTNER ENVIRONMENT</div><h1 id="pharmacyTitle">Pharmacy workspace</h1><p class="muted">Review incoming requests and update customers as you check stock.</p></div><span class="fictional-pill">Fictional pharmacy records</span></div>
+        <div class="pharmacy-toolbar panel"><div><label for="pharmacySelect">Viewing pharmacy</label><select id="pharmacySelect"></select></div><div class="toolbar-meta"><span class="status-dot"></span> Partner workspace <span class="toolbar-divider"></span><span id="pharmacyOpenCount">0 open requests</span></div></div>
+        <div id="pharmacyContent"></div>
+      </section>
+      <section class="view" id="adminView" aria-labelledby="adminTitle">
+        <div class="page-heading"><div><div class="eyebrow">OPERATIONS OVERVIEW</div><h1 id="adminTitle">Administration</h1><p class="muted">A live view of demonstration activity across the network.</p></div><span class="sample-pill">Sample data only</span></div>
+        <div id="adminMetrics" class="metrics-grid"></div>
+        <div class="admin-grid"><section class="panel"><div class="panel-heading"><div><span class="eyebrow">DEMAND RADAR</span><h2>What customers are requesting</h2></div><span class="sample-pill small-pill">Illustrative</span></div><p class="muted small-text">Relative demonstration activity · not market statistics</p><div id="demandRadar" class="radar-list"></div></section><section class="panel"><div class="panel-heading"><div><span class="eyebrow">NETWORK HEALTH</span><h2>Pharmacy responses</h2></div></div><div id="responsePerformance" class="performance-list"></div></section></div>
+        <section class="panel activity-panel"><div class="panel-heading"><div><span class="eyebrow">AUDIT TRAIL</span><h2>Recent activity</h2></div></div><div id="activityFeed" class="activity-feed"></div></section>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="confirmDialog"><form method="dialog"><div class="dialog-mark">?</div><h2 id="dialogTitle">Confirm action</h2><p id="dialogText"></p><div class="dialog-actions"><button value="cancel" class="button button-secondary">Cancel</button><button id="dialogConfirm" value="confirm" class="button button-primary">Confirm</button></div></form></dialog>
+</body>
+</html>
