@@ -29,10 +29,11 @@
       const saved = JSON.parse(localStorage.getItem('onetrip-med-demo-v1'));
       if (saved && Array.isArray(saved.requests)) {
         saved.inventory ||= {};
+        saved.usedCodes ||= saved.requests.map(request => request.collectionCode).filter(Boolean);
         return saved;
       }
     } catch (_) { /* Start with clean sample state if storage is unavailable. */ }
-    return { requests: [], activity: initialActivity, pharmacyId: 'hill', inventory: {} };
+    return { requests: [], activity: initialActivity, pharmacyId: 'hill', inventory: {}, usedCodes: [] };
   }
   function saveState() {
     try { localStorage.setItem('onetrip-med-demo-v1', JSON.stringify(state)); } catch (_) { /* App remains usable without storage. */ }
@@ -54,8 +55,10 @@
   function makeCollectionCode(requestId) {
     let seed = [...requestId].reduce((total, character) => (total * 31 + character.charCodeAt(0)) >>> 0, 7);
     let code = '';
+    state.usedCodes ||= [];
     do { code = `OT${String(100000 + seed % 900000).padStart(6, '0')}`; seed += 1; }
-    while (state.requests.some(request => request.id !== requestId && request.collectionCode === code));
+    while (state.usedCodes.includes(code) || state.requests.some(request => request.id !== requestId && request.collectionCode === code));
+    state.usedCodes.push(code);
     return code;
   }
   function logActivity(text, actor = 'System', requestId = '') {
@@ -445,7 +448,7 @@
     if (event.currentTarget.value === 'confirm' && confirmAction) { const action = confirmAction; confirmAction = null; action(); }
   });
   document.getElementById('resetDemo').addEventListener('click', () => askConfirm('Reset demonstration data?', 'This clears all requests and activity in this browser and restores the initial empty demo. This cannot be undone.', () => {
-    state.requests = []; state.activity = [...initialActivity]; state.pharmacyId = 'hill'; state.inventory = {}; selectedRequestId = null;
+    state.requests = []; state.activity = [...initialActivity]; state.pharmacyId = 'hill'; state.inventory = {}; state.usedCodes = []; selectedRequestId = null;
     saveState(); renderAll(); showToast('Demonstration data reset.');
   }, 'Reset demo'));
 
