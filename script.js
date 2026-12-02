@@ -24,9 +24,12 @@
   function loadState() {
     try {
       const saved = JSON.parse(localStorage.getItem('onetrip-med-demo-v1'));
-      if (saved && Array.isArray(saved.requests)) return saved;
+      if (saved && Array.isArray(saved.requests)) {
+        saved.inventory ||= {};
+        return saved;
+      }
     } catch (_) { /* Start with clean sample state if storage is unavailable. */ }
-    return { requests: [], activity: initialActivity, pharmacyId: 'hill' };
+    return { requests: [], activity: initialActivity, pharmacyId: 'hill', inventory: {} };
   }
   function saveState() {
     try { localStorage.setItem('onetrip-med-demo-v1', JSON.stringify(state)); } catch (_) { /* App remains usable without storage. */ }
@@ -38,9 +41,19 @@
     return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(timestamp));
   }
   function makeId() {
-    const sequence = state.requests.length + 1;
     const date = new Date();
-    return `OTM-${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}-${String(sequence).padStart(4, '0')}`;
+    const prefix = `OTM-${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}-`;
+    let sequence = state.requests.length + 1;
+    let id = `${prefix}${String(sequence).padStart(4, '0')}`;
+    while (state.requests.some(request => request.id === id)) id = `${prefix}${String(++sequence).padStart(4, '0')}`;
+    return id;
+  }
+  function makeCollectionCode(requestId) {
+    let seed = [...requestId].reduce((total, character) => (total * 31 + character.charCodeAt(0)) >>> 0, 7);
+    let code = '';
+    do { code = `OT${String(100000 + seed % 900000).padStart(6, '0')}`; seed += 1; }
+    while (state.requests.some(request => request.id !== requestId && request.collectionCode === code));
+    return code;
   }
   function logActivity(text) {
     state.activity.unshift({ text, time: Date.now() });
@@ -56,6 +69,11 @@
   function getRequest(id) { return state.requests.find(request => request.id === id); }
   function getPharmacy(id) { return pharmacies.find(pharmacy => pharmacy.id === id); }
   function getResponse(request, pharmacyId) { return request.responses.find(response => response.pharmacyId === pharmacyId); }
+  function inventoryKey(pharmacyId, productName) { return `${pharmacyId}::${productName}`; }
+  function activeReservedQuantity(pharmacyId, productName) {
+    return state.requests.reduce((total, request) => total + (request.reservedBy === pharmacyId && request.productName === productName && !request.collectedAt && !isExpired(request.reservation) ? Number(request.quantity) : 0), 0);
+  }
+  function getInventory(pharmacyId, productName) { return state.inventory[inventoryKey(pharmacyId, productName)]; }
   function statusLabel(status) {
     return ({ reported: 'Reported', pending: 'Pending verification', verified: 'Verified', reserved: 'Reserved', collected: 'Collected', unavailable: 'Unavailable', sourcing: 'Sourcing', rejected: 'Unavailable' })[status] || 'Pending verification';
   }
@@ -72,6 +90,20 @@
   }
   function isExpired(reservation) { return reservation?.expiresAt && Date.now() > reservation.expiresAt; }
   function currentPharmacy() { return getPharmacy(state.pharmacyId) || pharmacies[0]; }
+
+  function expireReservations() {
+    let changed = false;
+    for (const request of state.requests) {
+      if (!request.reservedBy || request.collectedAt || !isExpired(request.reservation)) continue;
+      const pharmacy = getPharmacy(request.reservedBy);
+      const response = getResponse(request, request.reservedBy);
+      request.reservedBy = null; request.reservation = null; request.collectionCode = null;
+      if (response) response.status = response.verifiedAt ? 'verified' : 'unavailable';
+      recordRequestEvent(request, 'reservation-expired', 'Reservation expired and released', `${pharmacy?.name || 'Pharmacy'} returned the reserved quantity to available stock.`, pharmacy?.name || 'System');
+      changed = true;
+    }
+    return changed;
+  }
 
   function showToast(message) {
     const toast = document.getElementById('toast');
@@ -172,8 +204,15 @@
     const pending = relevant.filter(item => ['pending', 'reported'].includes(item.response.status)).length;
     const reserved = relevant.filter(item => item.response.status === 'reserved').length;
     const content = document.getElementById('pharmacyContent');
+    const inventoryRows = Object.entries(state.inventory).filter(([key]) => key.startsWith(`${chosen.id}::`)).map(([key, stock]) => {
+      const productName = key.slice(chosen.id.length + 2);
+      const reservedQty = activeReservedQuantity(chosen.id, productName);
+      const available = Math.max(0, Number(stock.onHand) - reservedQty);
+      return `<tr><td>${escapeHtml(productName)}</td><td>${Number(stock.onHand)}</td><td>${reservedQty}</td><td>${available}</td><td>SLE ${escapeHtml(stock.price)}</td><td>${formatTime(stock.lastVerifiedAt)}</td></tr>`;
+    }).join('');
     content.innerHTML = `<div class="pharmacy-summary"><div class="summary-tile"><span>Incoming requests</span><strong>${relevant.length}</strong></div><div class="summary-tile"><span>Awaiting stock check</span><strong>${pending}</strong></div><div class="summary-tile"><span>Reserved / collected</span><strong>${reserved + collected}</strong></div></div>
-      <h2 class="pharmacy-section-title">Incoming medicine requests</h2>${relevant.length ? `<div class="table-scroll panel table-panel"><table class="data-table pharmacy-table"><thead><tr><th>Reference / received</th><th>Requested medicine</th><th>Qty</th><th>Customer locality</th><th>StockLock status</th><th>Actions</th></tr></thead><tbody>${relevant.map(({ request, response }) => pharmacyCard(request, response, chosen)).join('')}</tbody></table></div>` : '<div class="empty-panel"><strong>No incoming requests yet</strong>Submit a customer request to see it appear at all three sample pharmacies.</div>'}`;
+      <h2 class="pharmacy-section-title">Incoming medicine requests</h2>${relevant.length ? `<div class="table-scroll panel table-panel"><table class="data-table pharmacy-table"><thead><tr><th>Reference / received</th><th>Requested medicine</th><th>Qty</th><th>Customer locality</th><th>StockLock status</th><th>Actions</th></tr></thead><tbody>${relevant.map(({ request, response }) => pharmacyCard(request, response, chosen)).join('')}</tbody></table></div>` : '<div class="empty-panel"><strong>No incoming requests yet</strong>Submit a customer request to see it appear at all three sample pharmacies.</div>'}
+      <h2 class="pharmacy-section-title">Inventory ledger</h2><div class="table-scroll panel table-panel"><table class="data-table"><thead><tr><th>Exact product</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Price / unit</th><th>Last physical check</th></tr></thead><tbody>${inventoryRows || '<tr><td class="table-empty" colspan="6">No physical inventory checks have been recorded at this pharmacy.</td></tr>'}</tbody></table></div>`;
     bindPharmacyActions();
   }
 
@@ -216,6 +255,8 @@
       const price = Number(document.getElementById(`price-${id}`).value);
       if (product !== request.productName) { showToast('Product must match the exact requested variant.'); return; }
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99 || !Number.isFinite(price) || price <= 0) { showToast('Enter a valid stock quantity and price.'); return; }
+      const reservedQty = activeReservedQuantity(pharmacy.id, request.productName);
+      state.inventory[inventoryKey(pharmacy.id, request.productName)] = { onHand: quantity + reservedQty, price, lastVerifiedAt: Date.now() };
       response.status = 'verified'; response.quantity = quantity; response.price = price; response.verifiedAt = Date.now();
       response.respondedAt ||= response.verifiedAt;
       recordRequestEvent(request, 'stock-verified', 'Stock physically verified', `${pharmacy.name} verified ${quantity} unit(s) at SLE ${price} each.`, pharmacy.name);
@@ -231,12 +272,17 @@
     if (action === 'reserve') {
       if (request.reservedBy) { showToast('This request already has an active reservation.'); return; }
       if (response.status !== 'verified') { showToast('Physically verify stock before accepting a reservation.'); return; }
-      const available = Number(response.quantity);
+      let stock = getInventory(pharmacy.id, request.productName);
+      if (!stock) {
+        stock = { onHand: Number(response.quantity) + activeReservedQuantity(pharmacy.id, request.productName), price: Number(response.price), lastVerifiedAt: response.verifiedAt || Date.now() };
+        state.inventory[inventoryKey(pharmacy.id, request.productName)] = stock;
+      }
+      const available = Number(stock.onHand) - activeReservedQuantity(pharmacy.id, request.productName);
       if (available < Number(request.quantity)) { showToast(`Only ${available} available; ${request.quantity} requested. Update stock or ask the customer to submit a new quantity.`); return; }
       const expiry = Date.now() + 30 * 60 * 1000;
       request.reservedBy = pharmacy.id;
       request.reservation = { expiresAt: expiry, createdAt: Date.now() };
-      request.collectionCode = `OT${String(Math.floor(100000 + (Number(id.slice(-4)) * 7919) % 900000)).padStart(6, '0')}`;
+      request.collectionCode = makeCollectionCode(request.id);
       response.status = 'reserved'; response.reservedQuantity = Number(request.quantity);
       request.reservationCreatedAt = request.reservation.createdAt;
       recordRequestEvent(request, 'reservation', 'Reservation confirmed', `${pharmacy.name} allocated ${response.reservedQuantity} unit(s).`, pharmacy.name);
@@ -247,6 +293,12 @@
       if (isExpired(request.reservation)) { showToast('Reservation expired. Release it and create a new offer.'); return; }
       if (code !== request.collectionCode) { showToast('Collection code does not match. Check the customer code.'); return; }
       askConfirm('Mark medicine as collected?', 'Confirm that the customer presented the correct collection code and collected the reserved medicine.', () => {
+        if (request.reservedBy !== pharmacy.id || isExpired(request.reservation) || code !== request.collectionCode) {
+          if (expireReservations()) saveState();
+          renderAll(); showToast('Reservation expired or changed. Check its current status before collecting.'); return;
+        }
+        const stock = getInventory(pharmacy.id, request.productName);
+        if (stock) stock.onHand = Math.max(0, Number(stock.onHand) - Number(request.quantity));
         request.collectedAt = Date.now(); response.status = 'collected';
         recordRequestEvent(request, 'collection', 'Medicine collected', `${pharmacy.name} verified the collection code.`, pharmacy.name);
         saveState(); renderAll(); showToast('Collection confirmed. Request fulfilled.');
@@ -284,6 +336,8 @@
       request.sourcingStatus = 'confirmed'; request.supplierMessage = confirmation;
       response.status = 'verified'; response.quantity = Number(request.quantity); response.price = price;
       response.verifiedAt = Date.now(); response.supplierConfirmed = true;
+      const reservedQty = activeReservedQuantity(pharmacy.id, request.productName);
+      state.inventory[inventoryKey(pharmacy.id, request.productName)] = { onHand: Number(request.quantity) + reservedQty, price, lastVerifiedAt: response.verifiedAt, supplierSourced: true };
       recordRequestEvent(request, 'supplier-confirmed', 'Pharmacy confirmed supplier fulfilment', `${pharmacy.name} confirmed ${confirmation}.`, pharmacy.name);
       saveState(); renderAll(); showToast('Pharmacy confirmed it can supply this medicine.');
     }
@@ -358,10 +412,14 @@
     if (event.currentTarget.value === 'confirm' && confirmAction) { const action = confirmAction; confirmAction = null; action(); }
   });
   document.getElementById('resetDemo').addEventListener('click', () => askConfirm('Reset demonstration data?', 'This clears all requests and activity in this browser and restores the initial empty demo. This cannot be undone.', () => {
-    state.requests = []; state.activity = [...initialActivity]; state.pharmacyId = 'hill'; selectedRequestId = null;
+    state.requests = []; state.activity = [...initialActivity]; state.pharmacyId = 'hill'; state.inventory = {}; selectedRequestId = null;
     saveState(); renderAll(); showToast('Demonstration data reset.');
   }, 'Reset demo'));
 
   renderProducts('Otrivin');
+  if (expireReservations()) saveState();
   renderAll();
+  setInterval(() => {
+    if (expireReservations()) { saveState(); renderAll(); showToast('A reservation expired and returned to available stock.'); }
+  }, 1000);
 })();
