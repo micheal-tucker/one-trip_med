@@ -7,9 +7,9 @@ OneTrip Med coordinates customer medicine requests with participating pharmacies
 INTERFACES
 Customer portal — search the small sample catalogue, choose an exact variant, quantity and Freetown locality, then follow pharmacy responses and reservation status.
 
-Pharmacy workspace — switch between three fictional pharmacy records, respond to requests, physically verify the exact requested product, set quantity and price, accept a reservation, and verify a collection code. It also contains the simulated supplier enquiry steps.
+Pharmacy workspace — switch between three fictional pharmacy records, review incoming requests in an operations table, physically verify the exact requested product, set quantity and price, accept a reservation, and verify a collection code. It also contains the step-by-step simulated supplier enquiry process.
 
-Administration — view request, reservation and unfulfilled counts, a simple Demand Radar visualisation, pharmacy response percentages and recent activity. All figures are demonstration data.
+Administration — view request, reservation and unfulfilled counts, a Demand Radar report table with request and unavailable-response counts, pharmacy response and verification totals, a request register and recent activity. All figures are calculated from the current browser's demonstration requests.
 
 LAUNCH
 Open index.html directly in a modern browser. No server, install step, backend or network connection is required. The three project files are index.html, style.css and script.js. The browser's localStorage keeps demo state between reloads; Reset demo clears it.
