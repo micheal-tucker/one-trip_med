@@ -7,12 +7,12 @@ OneTrip Med coordinates customer medicine requests with participating pharmacies
 INTERFACES
 Customer portal — search the small sample catalogue, choose an exact variant, quantity and Freetown locality, then follow pharmacy responses and reservation status.
 
-Pharmacy workspace — switch between three fictional pharmacy records, review incoming requests in an operations table, physically verify the exact requested product, set quantity and price, accept a reservation, and verify a collection code. It also contains the step-by-step simulated supplier enquiry process.
+Pharmacy workspace — switch between three fictional pharmacy records, review incoming requests, physically verify the exact brand, generic, strength, dosage form and pack, and manage shared stock, reservations, collection codes, an inventory ledger and sample supplier enquiries.
 
-Administration — view request, reservation and unfulfilled counts, a Demand Radar report table with request and unavailable-response counts, pharmacy response and verification totals, a request register and recent activity. All figures are calculated from the current browser's demonstration requests.
+Administration — view request, reservation and unfulfilled counts, a Demand Radar report table, pharmacy response times, unavailable responses and collection totals, the inventory ledger, request register and actor-labelled audit history. Figures are calculated from the current browser's demo data.
 
 LAUNCH
-Open index.html directly in a modern browser. No server, install step, backend or network connection is required. The three project files are index.html, style.css and script.js. The browser's localStorage keeps demo state between reloads; Reset demo clears it.
+Open index.html directly in a modern browser. No server, install step, backend or network connection is required. The application files are index.html, style.css and script.js. The project is distributed under the MIT License in LICENSE. The browser's localStorage keeps demo state between reloads; Reset demo clears it.
 
 COMPLETE CUSTOMER-TO-PHARMACY DEMONSTRATION
 1. On the Customer portal, search for Otrivin and select a product variant (the adult nasal spray is selected initially).
@@ -28,4 +28,4 @@ REQUEST RELAY SUPPLIER PATH
 For a separate request, switch to Wilkinson Road Pharmacy and use “Mark unavailable” if its response is still pending. Once all three pharmacies have reported unavailable, the customer detail shows that no participating pharmacy can fulfil the request. In a pharmacy workspace, use the sample supplier enquiry controls: enter a supplier reference and note, record a sample supplier response, then explicitly confirm supply with a quoted numeric price (for example, “2 units available, SLE 90 each”). Fulfilment is only offered after that pharmacy confirmation. A reservation and collection can then follow the same steps.
 
 DEMONSTRATION DATA AND LIMITS
-All pharmacies, inventory responses, prices, supplier references and responses, requests and operational statistics are fictional and simulated. This application does not contact real pharmacies or suppliers and does not provide medicine advice, dosage guidance, diagnosis or substitutions. The catalogue is intentionally small. Data is stored only in this browser; there is no account system, backend synchronisation, supplier integration, payment processing or production-grade reservation service. Reservation expiry is evaluated in the browser when actions or screens are processed.
+All pharmacies, inventory responses, prices, supplier references and responses, requests and operational statistics are fictional and simulated. This application does not contact real pharmacies or suppliers and does not provide medicine advice, dosage guidance, diagnosis or substitutions. The catalogue is intentionally small. Data is stored only in this browser; there is no account system, cross-device backend, supplier integration, payment processing or production-grade reservation service. Active reservations expire automatically in the running demo and release their allocated quantity back to available stock. Expiry is also checked when the app opens or an action is processed.
