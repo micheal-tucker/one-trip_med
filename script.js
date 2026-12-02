@@ -344,11 +344,14 @@
       if (request.reservedBy) { showToast('This request already has a reservation.'); return; }
       const price = parsePrice(confirmation);
       if (!price) { showToast('Include a numeric quoted price in the supply details.'); return; }
+      const supplyQuantity = parseSupplyQuantity(confirmation);
+      if (!supplyQuantity) { showToast('Include the number of units, for example “2 units available, SLE 90 each”.'); return; }
+      if (supplyQuantity < Number(request.quantity)) { showToast(`Supplier can provide ${supplyQuantity}; ${request.quantity} requested. This request cannot be fulfilled with that quote.`); return; }
       request.sourcingStatus = 'confirmed'; request.supplierMessage = confirmation;
-      response.status = 'verified'; response.quantity = Number(request.quantity); response.price = price;
+      response.status = 'verified'; response.quantity = supplyQuantity; response.price = price;
       response.verifiedAt = Date.now(); response.supplierConfirmed = true;
       const reservedQty = activeReservedQuantity(pharmacy.id, request.productName);
-      state.inventory[inventoryKey(pharmacy.id, request.productName)] = { onHand: Number(request.quantity) + reservedQty, price, lastVerifiedAt: response.verifiedAt, supplierSourced: true };
+      state.inventory[inventoryKey(pharmacy.id, request.productName)] = { onHand: supplyQuantity + reservedQty, price, lastVerifiedAt: response.verifiedAt, supplierSourced: true };
       recordRequestEvent(request, 'supplier-confirmed', 'Pharmacy confirmed supplier fulfilment', `${pharmacy.name} confirmed ${confirmation}.`, pharmacy.name);
       saveState(); renderAll(); showToast('Pharmacy confirmed it can supply this medicine.');
     }
@@ -358,6 +361,10 @@
     const currencyMatch = value.match(/(?:sle|le|s\/|\$)\s*(\d+(?:\.\d{1,2})?)/i);
     const numericMatches = [...value.matchAll(/\b(\d+(?:\.\d{1,2})?)\b/g)];
     return Number(currencyMatch?.[1] || numericMatches.at(-1)?.[1] || 0);
+  }
+  function parseSupplyQuantity(value) {
+    const match = value.match(/\b(\d+)\s*(?:units?|items?|packs?)\b/i) || value.match(/\bqty\s*[:=]\s*(\d+)\b/i);
+    return match ? Number(match[1]) : 0;
   }
 
   function renderAdmin() {
